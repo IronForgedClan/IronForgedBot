@@ -65,6 +65,10 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         embed = assert_embed_structure(self, self.interaction)
         self.assertIn(":Ingot: Ingots", embed.title)
+        self.assertEqual(
+            embed.thumbnail.url,
+            "https://oldschool.runescape.wiki/images/Vault.png",
+        )
 
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.db")
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.MemberService")
@@ -346,8 +350,10 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
         )
 
         transaction_description = transaction_embed.description
+        self.assertIn("Date", transaction_description)
         self.assertIn("Change", transaction_description)
         self.assertIn("Reason", transaction_description)
+        self.assertIn("2026-01-05", transaction_description)
         self.assertIn("+100", transaction_description)
         self.assertIn("Adding ingots", transaction_description)
         self.assertIn("-50", transaction_description)
@@ -462,7 +468,7 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         result = format_transaction(changelog)
 
-        self.assertEqual(result, ["+100", ""])
+        self.assertEqual(result, [changelog.timestamp.strftime("%Y-%m-%d"), "+100", ""])
 
     def test_format_transaction_add_ingots(self):
         """Test format_transaction with ADD_INGOTS."""
@@ -483,7 +489,10 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         result = format_transaction(changelog)
 
-        self.assertEqual(result, ["+500", "Adding ingots"])
+        self.assertEqual(
+            result,
+            [changelog.timestamp.strftime("%Y-%m-%d"), "+500", "Adding ingots"],
+        )
 
     def test_format_transaction_remove_ingots(self):
         """Test format_transaction with REMOVE_INGOTS."""
@@ -504,7 +513,14 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         result = format_transaction(changelog)
 
-        self.assertEqual(result, ["-250", "Purchase raffle tickets"])
+        self.assertEqual(
+            result,
+            [
+                changelog.timestamp.strftime("%Y-%m-%d"),
+                "-250",
+                "Purchase raffle tickets",
+            ],
+        )
 
     def test_format_transaction_with_none_values(self):
         """Test format_transaction handles None values correctly."""
@@ -525,4 +541,7 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         result = format_transaction(changelog)
 
-        self.assertEqual(result, ["+100", "Adding ingots"])
+        self.assertEqual(
+            result,
+            [changelog.timestamp.strftime("%Y-%m-%d"), "+100", "Adding ingots"],
+        )
