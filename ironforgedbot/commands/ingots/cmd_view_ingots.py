@@ -118,7 +118,7 @@ async def cmd_view_ingots(
             transaction_table = text_ascii_table(
                 transaction_data,
                 headers=["Date", "Change", "Reason"],
-                wrap_widths=[None, None, 33],
+                wrap_widths=[None, None, 31],
                 colalign=("left", "right", "left"),
             )
             transaction_embed = build_ingot_response_embed(
