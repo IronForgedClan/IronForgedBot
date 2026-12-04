@@ -4,8 +4,8 @@ from typing import Any
 import discord
 
 from ironforgedbot.common.logging_utils import log_command_execution
-from ironforgedbot.commands.ingots.spin_winner_payout_view import (
-    SpinWinnerReviewView,
+from ironforgedbot.commands.ingots.weekly_winner_payout_view import (
+    WeeklyWinnerReviewView,
 )
 from ironforgedbot.decorators.require_role import require_role
 from ironforgedbot.services.wom_competition_service import (
@@ -45,7 +45,7 @@ async def _show_review(
             )
         return
 
-    view = SpinWinnerReviewView(
+    view = WeeklyWinnerReviewView(
         competition=competition,
         winners=winners,
         owner_id=interaction.user.id,
@@ -83,7 +83,7 @@ class RecentCompetitionSelect(discord.ui.Select):
             min_values=1,
             max_values=1,
             options=options,
-            custom_id="spin_winner_competition_select",
+            custom_id="weekly_winner_competition_select",
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -150,7 +150,7 @@ class CompetitionSelectionView(discord.ui.View):
     @discord.ui.button(
         label="Enter competition ID",
         style=discord.ButtonStyle.secondary,
-        custom_id="spin_winner_manual_competition",
+        custom_id="weekly_winner_manual_competition",
     )
     async def manual_competition_button(
         self, interaction: discord.Interaction, button: discord.ui.Button
@@ -161,7 +161,7 @@ class CompetitionSelectionView(discord.ui.View):
 @require_role(ROLE.LEADERSHIP, ephemeral=True)
 @log_command_execution(logger)
 async def cmd_pay_weekly_winners(interaction: discord.Interaction) -> None:
-    """Start weekly spin winner payout review from the admin menu."""
+    """Start weekly competition winner payout review from the admin menu."""
     if not interaction.guild:
         return await interaction.followup.send(
             "Unable to access server information.",

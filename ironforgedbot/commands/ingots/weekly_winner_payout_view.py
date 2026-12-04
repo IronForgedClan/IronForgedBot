@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import Any
 
 import discord
-from sqlalchemy import select
 
 from ironforgedbot.common.helpers import find_emoji, validate_playername
 from ironforgedbot.common.responses import build_ingot_response_embed
@@ -20,13 +19,12 @@ from ironforgedbot.config import CONFIG
 from ironforgedbot.services.service_factory import create_ingot_service
 from ironforgedcore.common.normalize import normalize_discord_string
 from ironforgedcore.database import db
-from ironforgedcore.models.changelog import ChangeType, Changelog
 from ironforgedcore.services.ingot_service import IngotServiceResponse
 
 logger = logging.getLogger(__name__)
-_SPIN_WINNER_PAYOUT_LOCK = asyncio.Lock()
+_WEEKLY_WINNER_PAYOUT_LOCK = asyncio.Lock()
 
-PAYOUTS = (
+WEEKLY_WINNER_PAYOUTS = (
     100_000,
     50_000,
     25_000,
@@ -41,80 +39,115 @@ PAYOUTS = (
 
 
 @dataclass
-class SpinWinnerPayoutResult:
+class WeeklyWinnerPayoutResult:
     place: int
     username: str
     amount: int
     result: IngotServiceResponse
 
 
-def _resolve_winner_members(
+@dataclass
+class WeeklyCompetitionWinner:
+    place: int
+    username: str
+    member: discord.Member | None
+    failure_message: str | None = None
+
+
+def _resolve_weekly_winners(
     guild: discord.Guild, winners: list[str]
-) -> list[tuple[str, discord.Member]]:
+) -> list[WeeklyCompetitionWinner]:
     if not winners:
         raise ValueError("Competition has no winners to pay")
-    if len(winners) > len(PAYOUTS):
-        raise ValueError(f"Cannot pay more than {len(PAYOUTS)} winners")
+    if len(winners) > len(WEEKLY_WINNER_PAYOUTS):
+        raise ValueError(f"Cannot pay more than {len(WEEKLY_WINNER_PAYOUTS)} winners")
 
-    resolved = []
+    resolved: list[WeeklyCompetitionWinner] = []
     seen_names = set()
-    for username in winners:
+    for place, username in enumerate(winners, start=1):
         try:
             member, normalized_name = validate_playername(
                 guild, username, must_be_member=True
             )
         except (ReferenceError, ValueError) as e:
-            raise ValueError(str(e)) from e
+            resolved.append(
+                WeeklyCompetitionWinner(
+                    place=place,
+                    username=username,
+                    member=None,
+                    failure_message=str(e),
+                )
+            )
+            continue
         if member is None:
-            raise ValueError(f"{username} is not a guild member")
+            resolved.append(
+                WeeklyCompetitionWinner(
+                    place=place,
+                    username=normalized_name,
+                    member=None,
+                    failure_message=f"{username} is not a guild member",
+                )
+            )
+            continue
 
         duplicate_key = normalize_discord_string(normalized_name).casefold()
         if duplicate_key in seen_names:
             raise ValueError(f"Duplicate winner: {normalized_name}")
         seen_names.add(duplicate_key)
-        resolved.append((normalized_name, member))
+        resolved.append(
+            WeeklyCompetitionWinner(
+                place=place,
+                username=normalized_name,
+                member=member,
+            )
+        )
 
     return resolved
 
 
-async def _pay_winners(
+async def _pay_weekly_winners(
     *,
     competition_id: int,
-    winners: list[tuple[str, discord.Member]],
+    competition_name: str,
+    winners: list[WeeklyCompetitionWinner],
     admin_discord_id: int,
-) -> list[SpinWinnerPayoutResult]:
+) -> list[WeeklyWinnerPayoutResult]:
     results = []
-    async with _SPIN_WINNER_PAYOUT_LOCK:
+    async with _WEEKLY_WINNER_PAYOUT_LOCK:
         async with db.get_session() as session:
             service = create_ingot_service(session)
-            for place, (username, member) in enumerate(winners, start=1):
-                amount = PAYOUTS[place - 1]
-                ordinal = f"{place}{'st' if place == 1 else 'nd' if place == 2 else 'rd' if place == 3 else 'th'}"
-                reason = f"Weekly spin competition {competition_id}: {ordinal} place"
-                existing_payment = await session.execute(
-                    select(Changelog.id).where(
-                        Changelog.change_type == ChangeType.ADD_INGOTS,
-                        Changelog.comment == reason,
-                    )
-                )
-                if existing_payment.scalars().first() is not None:
-                    logger.info(
-                        f"Skipping duplicate payout for competition {competition_id}, place {place}"
-                    )
-                    result = IngotServiceResponse(False, "Already paid", -1)
-                else:
-                    try:
-                        result = await service.try_add_ingots(
-                            member.id,
-                            amount,
-                            admin_discord_id,
-                            reason,
+            for winner in winners:
+                place = winner.place
+                username = winner.username
+                amount = WEEKLY_WINNER_PAYOUTS[place - 1]
+                if winner.member is None:
+                    results.append(
+                        WeeklyWinnerPayoutResult(
+                            place=place,
+                            username=username,
+                            amount=amount,
+                            result=IngotServiceResponse(
+                                False,
+                                winner.failure_message or "Member could not be found",
+                                -1,
+                            ),
                         )
-                    except Exception as e:
-                        logger.exception(
-                            f"Failed to pay {username} for competition {competition_id}"
-                        )
-                        result = IngotServiceResponse(False, str(e), -1)
+                    )
+                    continue
+
+                reason = f"{competition_name} rank {place}"
+                try:
+                    result = await service.try_add_ingots(
+                        winner.member.id,
+                        amount,
+                        admin_discord_id,
+                        reason,
+                    )
+                except Exception as e:
+                    logger.exception(
+                        f"Failed to pay {username} for competition {competition_id}"
+                    )
+                    result = IngotServiceResponse(False, str(e), -1)
                 if not isinstance(result, IngotServiceResponse):
                     result = IngotServiceResponse(
                         False,
@@ -122,7 +155,7 @@ async def _pay_winners(
                         -1,
                     )
                 results.append(
-                    SpinWinnerPayoutResult(
+                    WeeklyWinnerPayoutResult(
                         place=place,
                         username=username,
                         amount=amount,
@@ -133,8 +166,8 @@ async def _pay_winners(
     return results
 
 
-class WinnerPlaceSelect(discord.ui.Select):
-    def __init__(self, view: "SpinWinnerReviewView"):
+class WeeklyWinnerPlaceSelect(discord.ui.Select):
+    def __init__(self, view: "WeeklyWinnerReviewView"):
         self.review_view = view
         options = [
             discord.SelectOption(
@@ -148,7 +181,7 @@ class WinnerPlaceSelect(discord.ui.Select):
             min_values=1,
             max_values=1,
             options=options,
-            custom_id="spin_winner_place_select",
+            custom_id="weekly_winner_place_select",
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -158,15 +191,15 @@ class WinnerPlaceSelect(discord.ui.Select):
                 ephemeral=True,
             )
         place_index = int(self.values[0])
-        modal = SpinWinnerEditModal(
+        modal = WeeklyWinnerEditModal(
             view=self.review_view,
             place_index=place_index,
         )
         await interaction.response.send_modal(modal)
 
 
-class SpinWinnerEditModal(discord.ui.Modal):
-    def __init__(self, *, view: "SpinWinnerReviewView", place_index: int):
+class WeeklyWinnerEditModal(discord.ui.Modal):
+    def __init__(self, *, view: "WeeklyWinnerReviewView", place_index: int):
         super().__init__(title=f"Edit place {place_index + 1}")
         self.review_view = view
         self.place_index = place_index
@@ -211,7 +244,7 @@ class SpinWinnerEditModal(discord.ui.Modal):
         )
 
 
-class SpinWinnerReviewView(discord.ui.View):
+class WeeklyWinnerReviewView(discord.ui.View):
     def __init__(
         self,
         *,
@@ -221,15 +254,15 @@ class SpinWinnerReviewView(discord.ui.View):
     ):
         super().__init__(timeout=300)
         self.competition = competition
-        self.winners = winners[: len(PAYOUTS)]
+        self.winners = winners[: len(WEEKLY_WINNER_PAYOUTS)]
         self.owner_id = owner_id
         self.processing = False
         if self.winners:
-            self.winner_select = WinnerPlaceSelect(self)
+            self.winner_select = WeeklyWinnerPlaceSelect(self)
             self.add_item(self.winner_select)
         else:
             for child in self.children:
-                if getattr(child, "custom_id", None) == "spin_winner_confirm":
+                if getattr(child, "custom_id", None) == "weekly_winner_confirm":
                     child.disabled = True
 
     def build_embed(self) -> discord.Embed:
@@ -238,7 +271,7 @@ class SpinWinnerReviewView(discord.ui.View):
         winners_table = (
             text_ascii_table(
                 [
-                    [str(rank), username, f"{PAYOUTS[rank - 1]:,} ingots"]
+                    [str(rank), username, f"{WEEKLY_WINNER_PAYOUTS[rank - 1]:,} ingots"]
                     for rank, username in enumerate(self.winners, start=1)
                 ],
                 headers=["Rank", "Member", "Payout"],
@@ -253,7 +286,7 @@ class SpinWinnerReviewView(discord.ui.View):
             + winners_table
             + "\n\nEdit placements before confirming payout."
         )
-        return build_ingot_response_embed("Review Spin Winner Payout", description)
+        return build_ingot_response_embed("Review Weekly Winner Payout", description)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
@@ -267,7 +300,7 @@ class SpinWinnerReviewView(discord.ui.View):
     @discord.ui.button(
         label="Confirm payout",
         style=discord.ButtonStyle.success,
-        custom_id="spin_winner_confirm",
+        custom_id="weekly_winner_confirm",
         row=1,
     )
     async def confirm_button(
@@ -285,7 +318,7 @@ class SpinWinnerReviewView(discord.ui.View):
             )
 
         try:
-            resolved_winners = _resolve_winner_members(interaction.guild, self.winners)
+            resolved_winners = _resolve_weekly_winners(interaction.guild, self.winners)
         except ValueError as e:
             return await interaction.response.send_message(str(e), ephemeral=True)
 
@@ -296,8 +329,9 @@ class SpinWinnerReviewView(discord.ui.View):
         await interaction.response.defer()
 
         try:
-            results = await _pay_winners(
+            results = await _pay_weekly_winners(
                 competition_id=self.competition.id,
+                competition_name=self.competition.title,
                 winners=resolved_winners,
                 admin_discord_id=interaction.user.id,
             )
@@ -317,14 +351,14 @@ class SpinWinnerReviewView(discord.ui.View):
     @discord.ui.button(
         label="Cancel",
         style=discord.ButtonStyle.secondary,
-        custom_id="spin_winner_cancel",
+        custom_id="weekly_winner_cancel",
         row=1,
     )
     async def cancel_button(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
         await interaction.response.edit_message(
-            content="Spin winner payout cancelled.",
+            content="Weekly winner payout cancelled.",
             embed=None,
             view=None,
         )
@@ -333,18 +367,20 @@ class SpinWinnerReviewView(discord.ui.View):
     async def _send_results(
         self,
         interaction: discord.Interaction,
-        results: list[SpinWinnerPayoutResult],
+        results: list[WeeklyWinnerPayoutResult],
     ) -> None:
         successful_total = sum(
-            result.amount for result in results if result.result.status
+            result.amount
+            for result in results
+            if result.result.status and result.result.new_total > -1
         )
         rows = [
             [
-                f"{result.place}. {result.username}",
+                result.username,
                 (
                     f"+{result.amount:,}"
-                    if result.result.status
-                    else "Skipped" if result.result.message == "Already paid" else "0"
+                    if result.result.status and result.result.new_total > -1
+                    else "0"
                 ),
                 (
                     f"{result.result.new_total:,}"
@@ -361,11 +397,13 @@ class SpinWinnerReviewView(discord.ui.View):
             colalign=("left", "right", "right"),
             code_block=False,
         )
-        result_title = f"{find_emoji('Ingot')} Spin Winner Payout"
+        result_title = f"{find_emoji('Ingot')} Add Ingots"
+        result_description = f"Ingots are our clan currency. Visit <#{CONFIG.INGOT_SHOP_CHANNEL_ID}> to see how they can be earned and spent."
         result_content = (
-            f"Competition: {self.competition.title} (`{self.competition.id}`)\n\n"
-            f"{text_bold('Total Paid:')} {successful_total:,}\n"
-            f"{text_bold('Reason:')} {text_italic('Weekly spin competition winners')}"
+            f"{result_description}\n\n"
+            f"{text_bold('Total Change:')} +{successful_total:,}\n"
+            f"{text_bold('Reason:')} "
+            f"{text_italic(self.competition.title)}"
         )
 
         await interaction.edit_original_response(
@@ -376,13 +414,13 @@ class SpinWinnerReviewView(discord.ui.View):
         if len(rows) >= 9:
             result_file = discord.File(
                 fp=io.BytesIO(table.encode("utf-8")),
-                description="Spin winner ingot payout result",
-                filename=f"spin_winner_payout_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
+                description="Ingot transaction result",
+                filename=f"add_ingots_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
             )
             await interaction.followup.send(
                 f"{text_h2(result_title)}{result_content}",
                 file=result_file,
-                ephemeral=True,
+                ephemeral=False,
             )
             return
 
@@ -396,4 +434,4 @@ class SpinWinnerReviewView(discord.ui.View):
                 colalign=("left", "right", "right"),
             ),
         )
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await interaction.followup.send(embed=embed, ephemeral=False)
