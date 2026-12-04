@@ -109,6 +109,13 @@ class TestCmdLeaderboard(unittest.IsolatedAsyncioTestCase):
         mock_fetcher.assert_called_once()
         mock_menu.start.assert_called_once()
 
+    async def test_happy_path_loyalty(self):
+        entries = self._make_entries(10)
+        mock_fetcher, mock_menu = await self._run_cmd(entries, "loyalty")
+
+        mock_fetcher.assert_called_once()
+        mock_menu.start.assert_called_once()
+
     async def test_entries_sorted_descending(self):
         entries = [
             _make_entry(nickname="Low", value=100, discord_id=1),
