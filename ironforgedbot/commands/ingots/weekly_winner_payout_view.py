@@ -135,7 +135,7 @@ async def _pay_weekly_winners(
                     )
                     continue
 
-                reason = f"{competition_name} rank {place}"
+                reason = f"{competition_name}: rank {place}"
                 try:
                     result = await service.try_add_ingots(
                         winner.member.id,
@@ -271,7 +271,7 @@ class WeeklyWinnerReviewView(discord.ui.View):
         winners_table = (
             text_ascii_table(
                 [
-                    [str(rank), username, f"{WEEKLY_WINNER_PAYOUTS[rank - 1]:,} ingots"]
+                    [str(rank), username, f"+{WEEKLY_WINNER_PAYOUTS[rank - 1]:,}"]
                     for rank, username in enumerate(self.winners, start=1)
                 ],
                 headers=["Rank", "Member", "Payout"],
@@ -376,6 +376,7 @@ class WeeklyWinnerReviewView(discord.ui.View):
         )
         rows = [
             [
+                result.place,
                 result.username,
                 (
                     f"+{result.amount:,}"
@@ -392,9 +393,9 @@ class WeeklyWinnerReviewView(discord.ui.View):
         ]
         table = text_ascii_table(
             rows,
-            headers=["Member", "Change", "Total"],
-            wrap_widths=[None, None, None],
-            colalign=("left", "right", "right"),
+            headers=["Rank", "Member", "Change", "Total"],
+            wrap_widths=[None, None, None, None],
+            colalign=("left", "left", "right", "right"),
             code_block=False,
         )
         result_title = f"{find_emoji('Ingot')} Add Ingots"
