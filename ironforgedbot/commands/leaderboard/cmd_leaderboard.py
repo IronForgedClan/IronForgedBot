@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
     leaderboard_type=[
         app_commands.Choice(name="Score Leaderboard", value="score"),
         app_commands.Choice(name="Ingot Leaderboard", value="ingots"),
+        app_commands.Choice(name="Loyalty Leaderboard", value="loyalty"),
         app_commands.Choice(name="Staff Leaderboard", value="staff"),
     ]
 )

@@ -28,15 +28,33 @@ def _build_leaderboard_table(
     Returns:
         A markdown code-block string containing the formatted table.
     """
-    rows = [
-        (page_offset + i + 1, entry.nickname, config.value_formatter(entry))
-        for i, entry in enumerate(entries)
-    ]
+    if config.detail_header:
+        rows = [
+            (
+                page_offset + i + 1,
+                entry.nickname,
+                entry.detail or "Unknown",
+                config.value_formatter(entry),
+            )
+            for i, entry in enumerate(entries)
+        ]
+        headers = ["Rank", "Member", config.detail_header, config.column_header]
+        wrap_widths = [None, 20, None, None]
+        colalign = ("right", "left", "left", "right")
+    else:
+        rows = [
+            (page_offset + i + 1, entry.nickname, config.value_formatter(entry))
+            for i, entry in enumerate(entries)
+        ]
+        headers = ["Rank", "Member", config.column_header]
+        wrap_widths = [None, 20, None]
+        colalign = ("right", "left", "right")
+
     return text_ascii_table(
         rows,
-        headers=["Rank", "Member", config.column_header],
-        wrap_widths=[None, 20, None],
-        colalign=("right", "left", "right"),
+        headers=headers,
+        wrap_widths=wrap_widths,
+        colalign=colalign,
     )
 
 
