@@ -19,6 +19,9 @@ from ironforgedbot.commands.admin.sync_members import cmd_sync_members
 from ironforgedbot.commands.admin.view_changelog import cmd_view_changelog
 from ironforgedbot.commands.admin.view_logs import cmd_view_logs
 from ironforgedbot.commands.admin.view_state import cmd_view_state
+from ironforgedbot.commands.ingots.cmd_pay_weekly_winners import (
+    cmd_pay_weekly_winners,
+)
 from ironforgedbot.commands.admin.weekly_spin import post_weekly_spin_result
 from ironforgedbot.commands.spin.build_spin_gif import build_spin_gif_file
 from ironforgedbot.commands.spin.spin_result_handler import send_spin_result
@@ -379,3 +382,16 @@ class AdminMenuView(View):
         await interaction.response.send_modal(
             SpinOptionsModal("Spin BOTW (new)", options, on_result)
         )
+
+    @discord.ui.button(
+        label="Pay BOTW/SOTW Winners",
+        style=discord.ButtonStyle.success,
+        custom_id="pay_weekly_winners",
+        emoji="🤑",
+        row=4,
+    )
+    async def pay_weekly_winners_button(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ):
+        await self.clear_parent()
+        await cmd_pay_weekly_winners(interaction)

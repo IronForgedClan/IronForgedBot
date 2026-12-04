@@ -495,6 +495,9 @@ class TestPostWeeklySpinResult(unittest.IsolatedAsyncioTestCase):
 
 class TestWeeklySpinView(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.reroll_cost_patch = patch.object(CONFIG, "WEEKLY_SPIN_REROLL_COST", 2500)
+        self.reroll_cost_patch.start()
+        self.addCleanup(self.reroll_cost_patch.stop)
         self.target_message = MagicMock(spec=discord.Message)
         self.target_message.edit = AsyncMock()
         self.view = WeeklySpinView(
@@ -2128,6 +2131,9 @@ class TestLockPaymentView(unittest.IsolatedAsyncioTestCase):
 
 class TestRerollPaymentView(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.reroll_cost_patch = patch.object(CONFIG, "WEEKLY_SPIN_REROLL_COST", 2500)
+        self.reroll_cost_patch.start()
+        self.addCleanup(self.reroll_cost_patch.stop)
         self.target_message = MagicMock(spec=discord.Message)
         self.target_message.edit = AsyncMock()
         self.target_message.clear_reactions = AsyncMock()

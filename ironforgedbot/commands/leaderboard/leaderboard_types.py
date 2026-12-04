@@ -13,6 +13,7 @@ class LeaderboardEntry:
     discord_id: int
     nickname: str
     value: int
+    detail: str | None = None
 
 
 @dataclass
@@ -43,3 +44,4 @@ class LeaderboardConfig:
     sort_key: Callable[[LeaderboardEntry], int]
     value_formatter: Callable[[LeaderboardEntry], str]
     fetcher: Callable[[AsyncSession], Awaitable[list[LeaderboardEntry]]]
+    detail_header: str | None = None

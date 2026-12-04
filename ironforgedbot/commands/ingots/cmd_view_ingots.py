@@ -4,7 +4,11 @@ from typing import Optional
 import discord
 from discord import app_commands
 
-from ironforgedbot.common.helpers import find_emoji, validate_playername
+from ironforgedbot.common.helpers import (
+    datetime_to_discord_relative,
+    find_emoji,
+    validate_playername,
+)
 from ironforgedcore.common.normalize import normalize_discord_string
 from ironforgedbot.common.ranks_discord import get_rank_from_member
 from ironforgedbot.common.logging_utils import log_command_execution
@@ -23,6 +27,8 @@ from ironforgedcore.services.member_service import MemberService
 
 logger = logging.getLogger(__name__)
 
+INGOT_THUMBNAIL_URL = "https://oldschool.runescape.wiki/images/Vault.png"
+
 
 def format_transaction(changelog: Changelog) -> list[str]:
     """Format a changelog entry into a table row.
@@ -31,10 +37,8 @@ def format_transaction(changelog: Changelog) -> list[str]:
         changelog: Changelog entry with previous_value, new_value, comment, timestamp, change_type
 
     Returns:
-        List containing [change_string, comment] for table display
+        List containing [date, change_string, comment] for table display
     """
-    LINE_LIMIT = 38
-
     previous = int(changelog.previous_value) if changelog.previous_value else 0
     new = int(changelog.new_value) if changelog.new_value else 0
     difference = new - previous
@@ -42,12 +46,11 @@ def format_transaction(changelog: Changelog) -> list[str]:
     sign = "+" if difference >= 0 else ""
     change_string = f"{sign}{difference:,}"
 
-    comment_text = changelog.comment or ""
-    comment = comment_text[:LINE_LIMIT] + (
-        "..." if len(comment_text) > LINE_LIMIT else ""
-    )
-
-    return [change_string, comment]
+    return [
+        changelog.timestamp.strftime("%Y-%m-%d"),
+        change_string,
+        changelog.comment or "",
+    ]
 
 
 @require_role(ROLE.MEMBER)
@@ -95,26 +98,34 @@ async def cmd_view_ingots(
 
         embed = build_ingot_response_embed(
             title=f"{ingot_icon} Ingots",
-            description=f"Ingots are our clan currency. Learn how to earn or spend them in <#{CONFIG.INGOT_SHOP_CHANNEL_ID}>.",
+            description=f"Ingots are our internal clan currency. Learn more about how to earn and spend them: <#{CONFIG.INGOT_SHOP_CHANNEL_ID}>.",
         )
+        embed.set_thumbnail(url=INGOT_THUMBNAIL_URL)
 
         embed.add_field(
             name="Member", value=f"{rank_icon} {normalize_discord_string(display_name)}"
         )
         embed.add_field(name="Balance", value=f"{ingot_icon} {member.ingots:,}")
+        last_transaction = (
+            datetime_to_discord_relative(transactions[0].timestamp, "R")
+            if transactions
+            else "No transactions found"
+        )
+        embed.add_field(name="Last Transaction", value=last_transaction)
 
         if transactions:
             transaction_data = [format_transaction(t) for t in transactions]
             transaction_table = text_ascii_table(
                 transaction_data,
-                headers=["Change", "Reason"],
-                wrap_widths=[None, 40],
-                colalign=("right", "left"),
+                headers=["Date", "Change", "Reason"],
+                wrap_widths=[None, None, 31],
+                colalign=("left", "right", "left"),
             )
-            embed.add_field(
-                name="Recent Transactions",
-                value=transaction_table,
-                inline=False,
+            transaction_embed = build_ingot_response_embed(
+                title="Recent Transactions",
+                description=transaction_table,
             )
+            await interaction.followup.send(embeds=[embed, transaction_embed])
+            return
 
         await interaction.followup.send(embed=embed)
