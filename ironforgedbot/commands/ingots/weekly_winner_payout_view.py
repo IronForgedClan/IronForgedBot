@@ -1,11 +1,9 @@
-import asyncio
 import io
 import logging
-from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
 
 import discord
+import wom
 
 from ironforgedbot.common.helpers import find_emoji, validate_playername
 from ironforgedbot.common.responses import build_ingot_response_embed
@@ -16,42 +14,18 @@ from ironforgedbot.common.text_formatters import (
     text_italic,
 )
 from ironforgedbot.config import CONFIG
-from ironforgedbot.services.service_factory import create_ingot_service
+from ironforgedbot.services.service_factory import (
+    create_weekly_winner_payout_service,
+)
+from ironforgedbot.services.weekly_winner_payout_service import (
+    WEEKLY_WINNER_PAYOUTS,
+    WeeklyCompetitionWinner,
+    WeeklyWinnerPayoutResult,
+)
 from ironforgedcore.common.normalize import normalize_discord_string
 from ironforgedcore.database import db
-from ironforgedcore.services.ingot_service import IngotServiceResponse
 
 logger = logging.getLogger(__name__)
-_WEEKLY_WINNER_PAYOUT_LOCK = asyncio.Lock()
-
-WEEKLY_WINNER_PAYOUTS = (
-    100_000,
-    50_000,
-    25_000,
-    22_000,
-    17_000,
-    15_000,
-    13_000,
-    12_000,
-    11_000,
-    10_000,
-)
-
-
-@dataclass
-class WeeklyWinnerPayoutResult:
-    place: int
-    username: str
-    amount: int
-    result: IngotServiceResponse
-
-
-@dataclass
-class WeeklyCompetitionWinner:
-    place: int
-    username: str
-    member: discord.Member | None
-    failure_message: str | None = None
 
 
 def _resolve_weekly_winners(
@@ -74,7 +48,7 @@ def _resolve_weekly_winners(
                 WeeklyCompetitionWinner(
                     place=place,
                     username=username,
-                    member=None,
+                    discord_id=None,
                     failure_message=str(e),
                 )
             )
@@ -84,7 +58,7 @@ def _resolve_weekly_winners(
                 WeeklyCompetitionWinner(
                     place=place,
                     username=normalized_name,
-                    member=None,
+                    discord_id=None,
                     failure_message=f"{username} is not a guild member",
                 )
             )
@@ -98,72 +72,11 @@ def _resolve_weekly_winners(
             WeeklyCompetitionWinner(
                 place=place,
                 username=normalized_name,
-                member=member,
+                discord_id=member.id,
             )
         )
 
     return resolved
-
-
-async def _pay_weekly_winners(
-    *,
-    competition_id: int,
-    competition_name: str,
-    winners: list[WeeklyCompetitionWinner],
-    admin_discord_id: int,
-) -> list[WeeklyWinnerPayoutResult]:
-    results = []
-    async with _WEEKLY_WINNER_PAYOUT_LOCK:
-        async with db.get_session() as session:
-            service = create_ingot_service(session)
-            for winner in winners:
-                place = winner.place
-                username = winner.username
-                amount = WEEKLY_WINNER_PAYOUTS[place - 1]
-                if winner.member is None:
-                    results.append(
-                        WeeklyWinnerPayoutResult(
-                            place=place,
-                            username=username,
-                            amount=amount,
-                            result=IngotServiceResponse(
-                                False,
-                                winner.failure_message or "Member could not be found",
-                                -1,
-                            ),
-                        )
-                    )
-                    continue
-
-                reason = f"{competition_name}: rank {place}"
-                try:
-                    result = await service.try_add_ingots(
-                        winner.member.id,
-                        amount,
-                        admin_discord_id,
-                        reason,
-                    )
-                except Exception as e:
-                    logger.exception(
-                        f"Failed to pay {username} for competition {competition_id}"
-                    )
-                    result = IngotServiceResponse(False, str(e), -1)
-                if not isinstance(result, IngotServiceResponse):
-                    result = IngotServiceResponse(
-                        False,
-                        "Unexpected ingot service response",
-                        -1,
-                    )
-                results.append(
-                    WeeklyWinnerPayoutResult(
-                        place=place,
-                        username=username,
-                        amount=amount,
-                        result=result,
-                    )
-                )
-
-    return results
 
 
 class WeeklyWinnerPlaceSelect(discord.ui.Select):
@@ -248,7 +161,7 @@ class WeeklyWinnerReviewView(discord.ui.View):
     def __init__(
         self,
         *,
-        competition: Any,
+        competition: wom.CompetitionDetail,
         winners: list[str],
         owner_id: int,
     ):
@@ -329,12 +242,14 @@ class WeeklyWinnerReviewView(discord.ui.View):
         await interaction.response.defer()
 
         try:
-            results = await _pay_weekly_winners(
-                competition_id=self.competition.id,
-                competition_name=self.competition.title,
-                winners=resolved_winners,
-                admin_discord_id=interaction.user.id,
-            )
+            async with db.get_session() as session:
+                service = create_weekly_winner_payout_service(session)
+                results = await service.pay_weekly_winners(
+                    competition_id=self.competition.id,
+                    competition_name=self.competition.title,
+                    winners=resolved_winners,
+                    admin_discord_id=interaction.user.id,
+                )
             await self._send_results(interaction, results)
             self.stop()
         except Exception:

@@ -1,7 +1,7 @@
 import logging
-from typing import Any
 
 import discord
+import wom
 
 from ironforgedbot.common.logging_utils import log_command_execution
 from ironforgedbot.commands.ingots.weekly_winner_payout_view import (
@@ -17,7 +17,9 @@ from ironforgedcore.common.roles import ROLE
 logger = logging.getLogger(__name__)
 
 
-async def _get_review_data(competition_id: int) -> tuple[Any, list[str]]:
+async def _get_review_data(
+    competition_id: int,
+) -> tuple[wom.CompetitionDetail, list[str]]:
     async with WomCompetitionService() as service:
         competition, players = await service.get_competition_results(competition_id)
     return competition, [player.username for player in players]
@@ -65,7 +67,7 @@ async def _show_review(
 
 
 class RecentCompetitionSelect(discord.ui.Select):
-    def __init__(self, competitions: list[Any]):
+    def __init__(self, competitions: list[wom.Competition]):
         self.competitions = competitions
         options = [
             discord.SelectOption(
@@ -132,7 +134,7 @@ class ManualCompetitionIdModal(discord.ui.Modal):
 
 
 class CompetitionSelectionView(discord.ui.View):
-    def __init__(self, competitions: list[Any], owner_id: int):
+    def __init__(self, competitions: list[wom.Competition], owner_id: int):
         super().__init__(timeout=300)
         self.owner_id = owner_id
         if competitions:

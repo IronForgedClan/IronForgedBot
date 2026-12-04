@@ -3,7 +3,6 @@ import logging
 import os
 from datetime import datetime, timezone
 import time
-from typing import Any
 
 import wom
 
@@ -13,7 +12,9 @@ WINNER_COUNT = 10
 RECENT_COMPETITIONS_CACHE_TTL_SECONDS = 300
 WOM_RATE_LIMIT_COOLDOWN_SECONDS = 60
 
-_RECENT_COMPETITIONS_CACHE: dict[tuple[int, int], tuple[float, list[Any]]] = {}
+_RECENT_COMPETITIONS_CACHE: dict[
+    tuple[int, int], tuple[float, list[wom.Competition]]
+] = {}
 _RECENT_COMPETITIONS_LOCK = asyncio.Lock()
 _RECENT_COMPETITIONS_RATE_LIMIT_UNTIL: dict[int, float] = {}
 
@@ -63,7 +64,9 @@ class WomCompetitionService:
             finally:
                 self._started = False
 
-    async def get_recent_completed_competitions(self, limit: int = 5) -> list[Any]:
+    async def get_recent_completed_competitions(
+        self, limit: int = 5
+    ) -> list[wom.Competition]:
         if limit < 1:
             return []
 
@@ -109,7 +112,7 @@ class WomCompetitionService:
 
     async def get_competition_results(
         self, competition_id: int
-    ) -> tuple[Any, list[Any]]:
+    ) -> tuple[wom.CompetitionDetail, list[wom.Player]]:
         self._raise_if_rate_limited()
         await self._ensure_started()
 
@@ -165,7 +168,9 @@ class WomCompetitionService:
         return value.astimezone(timezone.utc)
 
     @staticmethod
-    def _participation_score(participation: Any) -> int:
+    def _participation_score(
+        participation: wom.CompetitionParticipationDetail,
+    ) -> int:
         deltas = getattr(participation, "deltas", None) or []
         if deltas:
             total_delta = next(

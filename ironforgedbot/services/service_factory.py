@@ -26,6 +26,9 @@ from ironforgedcore.services.score_service import ScoreService, get_score_servic
 from ironforgedcore.services.wom_service import WomService
 from ironforgedbot.services.absent_service import AbsentMemberService
 from ironforgedbot.services.trick_or_treat_service import TrickOrTreatService
+from ironforgedbot.services.weekly_winner_payout_service import (
+    WeeklyWinnerPayoutService,
+)
 
 __all__ = [
     "ServiceFactory",
@@ -36,6 +39,7 @@ __all__ = [
     "create_changelog_service",
     "create_absent_service",
     "create_trick_or_treat_service",
+    "create_weekly_winner_payout_service",
     "get_score_service",
     "get_wom_service",
 ]
@@ -83,6 +87,12 @@ class ServiceFactory:
         return TrickOrTreatService(session)
 
     @staticmethod
+    def create_weekly_winner_payout_service(
+        session: AsyncSession,
+    ) -> WeeklyWinnerPayoutService:
+        return WeeklyWinnerPayoutService(session)
+
+    @staticmethod
     def get_wom_service() -> WomService:
         return get_wom_service()
 
@@ -95,3 +105,10 @@ def create_absent_service(session: AsyncSession) -> AbsentMemberService:
 def create_trick_or_treat_service(session: AsyncSession) -> TrickOrTreatService:
     """Create TrickOrTreatService instance for event-specific operations."""
     return TrickOrTreatService(session)
+
+
+def create_weekly_winner_payout_service(
+    session: AsyncSession,
+) -> WeeklyWinnerPayoutService:
+    """Create WeeklyWinnerPayoutService instance."""
+    return WeeklyWinnerPayoutService(session)
