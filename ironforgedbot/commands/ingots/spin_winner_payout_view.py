@@ -233,16 +233,24 @@ class SpinWinnerReviewView(discord.ui.View):
                     child.disabled = True
 
     def build_embed(self) -> discord.Embed:
-        lines = []
-        for place, username in enumerate(self.winners, start=1):
-            amount = PAYOUTS[place - 1]
-            lines.append(f"**{place}.** {username} — {amount:,} ingots")
-
         title = getattr(self.competition, "title", "Wise Old Man competition")
         competition_id = getattr(self.competition, "id", "unknown")
+        winners_table = (
+            text_ascii_table(
+                [
+                    [str(rank), username, f"{PAYOUTS[rank - 1]:,} ingots"]
+                    for rank, username in enumerate(self.winners, start=1)
+                ],
+                headers=["Rank", "Member", "Payout"],
+                wrap_widths=[None, None, None],
+                colalign=("right", "left", "right"),
+            )
+            if self.winners
+            else "No participants found."
+        )
         description = (
             f"Competition: **{title}** (`{competition_id}`)\n\n"
-            + ("\n".join(lines) if lines else "No participants found.")
+            + winners_table
             + "\n\nEdit placements before confirming payout."
         )
         return build_ingot_response_embed("Review Spin Winner Payout", description)
