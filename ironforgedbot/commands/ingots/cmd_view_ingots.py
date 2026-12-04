@@ -37,7 +37,7 @@ def format_transaction(changelog: Changelog) -> list[str]:
         changelog: Changelog entry with previous_value, new_value, comment, timestamp, change_type
 
     Returns:
-        List containing [change_string, comment] for table display
+        List containing [date, change_string, comment] for table display
     """
     previous = int(changelog.previous_value) if changelog.previous_value else 0
     new = int(changelog.new_value) if changelog.new_value else 0
@@ -46,7 +46,11 @@ def format_transaction(changelog: Changelog) -> list[str]:
     sign = "+" if difference >= 0 else ""
     change_string = f"{sign}{difference:,}"
 
-    return [change_string, changelog.comment or ""]
+    return [
+        changelog.timestamp.strftime("%Y-%m-%d"),
+        change_string,
+        changelog.comment or "",
+    ]
 
 
 @require_role(ROLE.MEMBER)
@@ -113,9 +117,9 @@ async def cmd_view_ingots(
             transaction_data = [format_transaction(t) for t in transactions]
             transaction_table = text_ascii_table(
                 transaction_data,
-                headers=["Change", "Reason"],
-                wrap_widths=[None, 40],
-                colalign=("right", "left"),
+                headers=["Date", "Change", "Reason"],
+                wrap_widths=[None, None, 33],
+                colalign=("left", "right", "left"),
             )
             transaction_embed = build_ingot_response_embed(
                 title="Recent Transactions",
