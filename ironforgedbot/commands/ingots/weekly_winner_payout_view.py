@@ -430,9 +430,9 @@ class WeeklyWinnerReviewView(discord.ui.View):
             name="",
             value=text_ascii_table(
                 rows,
-                headers=["Member", "Change", "Total"],
-                wrap_widths=[None, None, None],
-                colalign=("left", "right", "right"),
+                headers=["Rank", "Member", "Change", "Total"],
+                wrap_widths=[None, None, None, None],
+                colalign=("left", "left", "right", "right"),
             ),
         )
         await interaction.followup.send(embed=embed, ephemeral=False)
