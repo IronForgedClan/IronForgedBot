@@ -289,27 +289,28 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
         from datetime import datetime, timezone
         from ironforgedcore.models.changelog import Changelog, ChangeType
 
+        comments = [
+            "Adding ingots",
+            "Purchase raffle tickets",
+            "LongReason1",
+            "LongReason2",
+            "LongReason3",
+        ]
+        comments = [comment + ("x" * (255 - len(comment))) for comment in comments]
         mock_transactions = [
             Changelog(
-                id=1,
+                id=index,
                 member_id="test-member-id",
                 admin_id="admin-id",
-                change_type=ChangeType.ADD_INGOTS,
-                previous_value="1000",
-                new_value="1100",
-                comment="Adding ingots",
+                change_type=(
+                    ChangeType.ADD_INGOTS if index % 2 else ChangeType.REMOVE_INGOTS
+                ),
+                previous_value=str(1000 + (index - 1) * 100),
+                new_value=str(1000 + (index - 1) * 100 + (100 if index % 2 else -50)),
+                comment=comment,
                 timestamp=datetime.now(timezone.utc),
-            ),
-            Changelog(
-                id=2,
-                member_id="test-member-id",
-                admin_id="admin-id",
-                change_type=ChangeType.REMOVE_INGOTS,
-                previous_value="1100",
-                new_value="1050",
-                comment="Purchase raffle tickets",
-                timestamp=datetime.now(timezone.utc),
-            ),
+            )
+            for index, comment in enumerate(comments, start=1)
         ]
 
         mock_db_session, mock_member_service = setup_database_service_mocks(
@@ -329,18 +330,25 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         await cmd_view_ingots(self.interaction, "TestUser")
 
-        sent_embed = self.interaction.followup.send.call_args.kwargs["embed"]
+        sent_embeds = self.interaction.followup.send.call_args.kwargs["embeds"]
+        self.assertEqual(len(sent_embeds), 2)
+        summary_embed, transaction_embed = sent_embeds
 
-        self.assertEqual(len(sent_embed.fields), 3)
-        self.assertEqual(sent_embed.fields[2].name, "Recent Transactions")
+        self.assertEqual(len(summary_embed.fields), 2)
+        self.assertEqual(transaction_embed.title, "Recent Transactions")
 
-        transaction_field_value = sent_embed.fields[2].value
-        self.assertIn("Change", transaction_field_value)
-        self.assertIn("Reason", transaction_field_value)
-        self.assertIn("+100", transaction_field_value)
-        self.assertIn("Adding ingots", transaction_field_value)
-        self.assertIn("-50", transaction_field_value)
-        self.assertIn("Purchase raffle tickets", transaction_field_value)
+        transaction_description = transaction_embed.description
+        self.assertIn("Change", transaction_description)
+        self.assertIn("Reason", transaction_description)
+        self.assertIn("+100", transaction_description)
+        self.assertIn("Adding ingots", transaction_description)
+        self.assertIn("-50", transaction_description)
+        self.assertIn("Purchase raffle tickets", transaction_description)
+        compact_description = "".join(transaction_description.split())
+        for comment in comments:
+            self.assertIn("".join(comment.split()), compact_description)
+        self.assertLessEqual(len(transaction_description), 4096)
+        self.assertLessEqual(sum(map(len, sent_embeds)), 6000)
 
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.db")
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.MemberService")

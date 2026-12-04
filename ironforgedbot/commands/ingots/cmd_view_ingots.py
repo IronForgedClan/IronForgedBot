@@ -33,8 +33,6 @@ def format_transaction(changelog: Changelog) -> list[str]:
     Returns:
         List containing [change_string, comment] for table display
     """
-    LINE_LIMIT = 38
-
     previous = int(changelog.previous_value) if changelog.previous_value else 0
     new = int(changelog.new_value) if changelog.new_value else 0
     difference = new - previous
@@ -42,12 +40,7 @@ def format_transaction(changelog: Changelog) -> list[str]:
     sign = "+" if difference >= 0 else ""
     change_string = f"{sign}{difference:,}"
 
-    comment_text = changelog.comment or ""
-    comment = comment_text[:LINE_LIMIT] + (
-        "..." if len(comment_text) > LINE_LIMIT else ""
-    )
-
-    return [change_string, comment]
+    return [change_string, changelog.comment or ""]
 
 
 @require_role(ROLE.MEMBER)
@@ -95,7 +88,7 @@ async def cmd_view_ingots(
 
         embed = build_ingot_response_embed(
             title=f"{ingot_icon} Ingots",
-            description=f"Ingots are our clan currency. Learn how to earn or spend them in <#{CONFIG.INGOT_SHOP_CHANNEL_ID}>.",
+            description=f"Ingots are our clan currency. Learn more in <#{CONFIG.INGOT_SHOP_CHANNEL_ID}>.",
         )
 
         embed.add_field(
@@ -111,10 +104,11 @@ async def cmd_view_ingots(
                 wrap_widths=[None, 40],
                 colalign=("right", "left"),
             )
-            embed.add_field(
-                name="Recent Transactions",
-                value=transaction_table,
-                inline=False,
+            transaction_embed = build_ingot_response_embed(
+                title="Recent Transactions",
+                description=transaction_table,
             )
+            await interaction.followup.send(embeds=[embed, transaction_embed])
+            return
 
         await interaction.followup.send(embed=embed)
