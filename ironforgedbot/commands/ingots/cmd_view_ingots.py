@@ -4,7 +4,11 @@ from typing import Optional
 import discord
 from discord import app_commands
 
-from ironforgedbot.common.helpers import find_emoji, validate_playername
+from ironforgedbot.common.helpers import (
+    datetime_to_discord_relative,
+    find_emoji,
+    validate_playername,
+)
 from ironforgedcore.common.normalize import normalize_discord_string
 from ironforgedbot.common.ranks_discord import get_rank_from_member
 from ironforgedbot.common.logging_utils import log_command_execution
@@ -95,6 +99,12 @@ async def cmd_view_ingots(
             name="Member", value=f"{rank_icon} {normalize_discord_string(display_name)}"
         )
         embed.add_field(name="Balance", value=f"{ingot_icon} {member.ingots:,}")
+        last_transaction = (
+            datetime_to_discord_relative(transactions[0].timestamp, "R")
+            if transactions
+            else "No transactions found"
+        )
+        embed.add_field(name="Last Transaction", value=last_transaction)
 
         if transactions:
             transaction_data = [format_transaction(t) for t in transactions]

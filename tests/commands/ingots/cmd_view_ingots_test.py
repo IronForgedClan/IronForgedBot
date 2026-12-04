@@ -106,7 +106,7 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         sent_embed = self.interaction.followup.send.call_args.kwargs["embed"]
         self.assertIn(":Ingot: Ingots", sent_embed.title)
-        self.assertEqual(len(sent_embed.fields), 2)
+        self.assertEqual(len(sent_embed.fields), 3)
 
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.db")
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.MemberService")
@@ -171,11 +171,13 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         sent_embed = self.interaction.followup.send.call_args.kwargs["embed"]
 
-        self.assertEqual(len(sent_embed.fields), 2)
+        self.assertEqual(len(sent_embed.fields), 3)
         self.assertEqual(sent_embed.fields[0].name, "Member")
         self.assertIn("TestUser", sent_embed.fields[0].value)
         self.assertEqual(sent_embed.fields[1].name, "Balance")
         self.assertEqual(sent_embed.fields[1].value, ":Ingot: 1,000")
+        self.assertEqual(sent_embed.fields[2].name, "Last Transaction")
+        self.assertEqual(sent_embed.fields[2].value, "No transactions found")
 
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.db")
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.MemberService")
@@ -287,6 +289,7 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
     ):
         """Test that transactions are displayed when available."""
         from datetime import datetime, timezone
+        from ironforgedbot.common.helpers import datetime_to_discord_relative
         from ironforgedcore.models.changelog import Changelog, ChangeType
 
         comments = [
@@ -308,7 +311,7 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
                 previous_value=str(1000 + (index - 1) * 100),
                 new_value=str(1000 + (index - 1) * 100 + (100 if index % 2 else -50)),
                 comment=comment,
-                timestamp=datetime.now(timezone.utc),
+                timestamp=datetime(2026, 1, 6 - index, tzinfo=timezone.utc),
             )
             for index, comment in enumerate(comments, start=1)
         ]
@@ -334,8 +337,13 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(sent_embeds), 2)
         summary_embed, transaction_embed = sent_embeds
 
-        self.assertEqual(len(summary_embed.fields), 2)
+        self.assertEqual(len(summary_embed.fields), 3)
         self.assertEqual(transaction_embed.title, "Recent Transactions")
+        self.assertEqual(summary_embed.fields[2].name, "Last Transaction")
+        self.assertEqual(
+            summary_embed.fields[2].value,
+            datetime_to_discord_relative(mock_transactions[0].timestamp, "R"),
+        )
 
         transaction_description = transaction_embed.description
         self.assertIn("Change", transaction_description)
@@ -365,7 +373,7 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
         mock_member_service_class,
         mock_db,
     ):
-        """Test that no transaction field is added when there are no transactions."""
+        """Test that an empty transaction history gets a fallback value."""
         mock_db_session, mock_member_service = setup_database_service_mocks(
             mock_db, mock_member_service_class
         )
@@ -383,9 +391,11 @@ class TestCmdViewIngots(unittest.IsolatedAsyncioTestCase):
 
         sent_embed = self.interaction.followup.send.call_args.kwargs["embed"]
 
-        self.assertEqual(len(sent_embed.fields), 2)
+        self.assertEqual(len(sent_embed.fields), 3)
         self.assertEqual(sent_embed.fields[0].name, "Member")
         self.assertEqual(sent_embed.fields[1].name, "Balance")
+        self.assertEqual(sent_embed.fields[2].name, "Last Transaction")
+        self.assertEqual(sent_embed.fields[2].value, "No transactions found")
 
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.db")
     @patch("ironforgedbot.commands.ingots.cmd_view_ingots.MemberService")
