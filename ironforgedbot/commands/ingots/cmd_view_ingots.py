@@ -27,6 +27,8 @@ from ironforgedcore.services.member_service import MemberService
 
 logger = logging.getLogger(__name__)
 
+INGOT_THUMBNAIL_URL = "https://oldschool.runescape.wiki/images/Vault.png"
+
 
 def format_transaction(changelog: Changelog) -> list[str]:
     """Format a changelog entry into a table row.
@@ -92,8 +94,9 @@ async def cmd_view_ingots(
 
         embed = build_ingot_response_embed(
             title=f"{ingot_icon} Ingots",
-            description=f"Ingots are our clan currency. Learn more in <#{CONFIG.INGOT_SHOP_CHANNEL_ID}>.",
+            description=f"Ingots are our internal clan currency. Learn more about how to earn and spend them: <#{CONFIG.INGOT_SHOP_CHANNEL_ID}>.",
         )
+        embed.set_thumbnail(url=INGOT_THUMBNAIL_URL)
 
         embed.add_field(
             name="Member", value=f"{rank_icon} {normalize_discord_string(display_name)}"
