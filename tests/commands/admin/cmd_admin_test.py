@@ -161,6 +161,26 @@ class TestAdminMenuView(unittest.IsolatedAsyncioTestCase):
             self.mock_interaction, self.mock_channel
         )
 
+    @patch("ironforgedbot.commands.admin.admin_menu_view.cmd_pay_weekly_winners")
+    async def test_pay_weekly_winners_button(self, mock_cmd_pay_weekly_winners):
+        self.menu.clear_parent = AsyncMock()
+        mock_button = Mock()
+
+        await self.menu.pay_weekly_winners_button(self.mock_interaction, mock_button)
+
+        self.menu.clear_parent.assert_called_once()
+        mock_cmd_pay_weekly_winners.assert_called_once_with(self.mock_interaction)
+
+    async def test_pay_weekly_winners_button_is_in_admin_menu(self):
+        button = next(
+            raw.__discord_ui_model_kwargs__
+            for raw in self.AdminMenuView.__view_children_items__.values()
+            if raw.__discord_ui_model_kwargs__.get("custom_id") == "pay_weekly_winners"
+        )
+
+        self.assertEqual(button["row"], 4)
+        self.assertEqual(button["label"], "Pay BOTW/SOTW Winners")
+
     @patch("ironforgedbot.commands.admin.admin_menu_view.cmd_view_logs")
     async def test_view_logs_button(self, mock_cmd_view_logs):
         mock_cmd_view_logs.return_value = None
