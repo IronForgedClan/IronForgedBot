@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 from tests.helpers import VALID_CONFIG
@@ -10,7 +10,7 @@ from ironforgedbot.commands.leaderboard.leaderboard_embeds import (
 from ironforgedbot.commands.leaderboard.leaderboard_loyalty import (
     LOYALTY_LEADERBOARD,
     fetch_loyalty,
-    format_tenure_days,
+    format_tenure,
 )
 from ironforgedbot.commands.leaderboard.leaderboard_registry import LEADERBOARD_TYPES
 from ironforgedbot.commands.leaderboard.leaderboard_types import (
@@ -99,7 +99,10 @@ class TestLoyaltyLeaderboard(unittest.TestCase):
         )
         self.assertEqual(
             LOYALTY_LEADERBOARD.value_formatter(entries[0]),
-            "2y 2mo 10d",
+            format_tenure(
+                date.fromisoformat(entries[0].detail),
+                datetime.now(tz=timezone.utc).date(),
+            ),
         )
         self.assertEqual(LOYALTY_LEADERBOARD.value_formatter(entries[-1]), "Unknown")
 
@@ -108,15 +111,27 @@ class TestLoyaltyLeaderboard(unittest.TestCase):
 
         embed = build_leaderboard_embeds([entry], LOYALTY_LEADERBOARD)[0]
         description = embed.description
+        expected_tenure = format_tenure(
+            date.fromisoformat(entry.detail),
+            datetime.now(tz=timezone.utc).date(),
+        )
 
         self.assertLess(description.index("Joined"), description.index("Tenure"))
         self.assertLess(
-            description.index("2023-01-01"), description.index("2y 2mo 10d")
+            description.index("2023-01-01"), description.index(expected_tenure)
         )
 
-    def test_formats_tenure_days(self):
-        self.assertEqual(format_tenure_days(400), "1y 1mo 5d")
-        self.assertEqual(format_tenure_days(0), "0d")
+    def test_formats_tenure_with_calendar_units(self):
+        self.assertEqual(
+            format_tenure(date(2024, 1, 1), date(2024, 12, 30)), "11mo 29d"
+        )
+        self.assertEqual(format_tenure(date(2023, 1, 31), date(2023, 2, 28)), "1mo")
+        self.assertEqual(format_tenure(date(2024, 2, 29), date(2025, 2, 28)), "1y")
+        self.assertEqual(format_tenure(date(2025, 5, 1), date(2025, 5, 1)), "0d")
+
+    def test_formats_missing_or_future_join_date_as_zero_or_unknown(self):
+        self.assertEqual(format_tenure(None, date(2025, 5, 1)), "Unknown")
+        self.assertEqual(format_tenure(date(2025, 5, 2), date(2025, 5, 1)), "0d")
 
 
 if __name__ == "__main__":

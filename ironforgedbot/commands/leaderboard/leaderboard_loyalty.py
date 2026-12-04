@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+import calendar
+from datetime import date, datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,12 +42,33 @@ async def fetch_loyalty(session: AsyncSession) -> list[LeaderboardEntry]:
     return entries
 
 
-def format_tenure_days(days: int) -> str:
-    if days < 0:
+def _add_months(start_date: date, months: int) -> date:
+    month_index = start_date.month - 1 + months
+    year = start_date.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(start_date.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def format_tenure(joined_date: date | None, today: date | None = None) -> str:
+    if joined_date is None:
         return "Unknown"
 
-    years, remaining_days = divmod(days, 365)
-    months, remaining_days = divmod(remaining_days, 30)
+    if today is None:
+        today = datetime.now(tz=timezone.utc).date()
+    if joined_date >= today:
+        return "0d"
+
+    total_months = (
+        (today.year - joined_date.year) * 12 + today.month - joined_date.month
+    )
+    last_month_anniversary = _add_months(joined_date, total_months)
+    if last_month_anniversary > today:
+        total_months -= 1
+        last_month_anniversary = _add_months(joined_date, total_months)
+
+    years, months = divmod(total_months, 12)
+    remaining_days = (today - last_month_anniversary).days
     parts = []
 
     if years:
@@ -60,7 +82,8 @@ def format_tenure_days(days: int) -> str:
 
 
 def _format_loyalty_entry(entry: LeaderboardEntry) -> str:
-    return format_tenure_days(entry.value)
+    joined_date = date.fromisoformat(entry.detail) if entry.detail else None
+    return format_tenure(joined_date)
 
 
 LOYALTY_LEADERBOARD = LeaderboardConfig(
