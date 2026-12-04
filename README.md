@@ -16,7 +16,7 @@
 | `score`              | Player (str) _Optional_                                                         | Member     | Returns the score for the player                                                 |
 | `breakdown`          | Player (str) _Optional_                                                         | Member     | Returns an interactive breakdown of the player's score                           |
 | `point_progress`     | Player (str) _Optional_                                                         | Member     | Returns the top skills, bosses, raids, and clues closest to gaining a point      |
-| `leaderboard`        | Leaderboard Type                                                                | Member     | Displays a paginated clan leaderboard                                            |
+| `leaderboard`        | Leaderboard Type                                                                | Member     | Displays paginated score, ingot, staff, or loyalty leaderboard                  |
 | `check`              | Player (str) _Optional_                                                         | Member     | Returns a membership check for the player                                        |
 | `gains`              | Player (str) _Optional_                                                         | Member     | Returns daily XP gains over the past 30 days for the player                      |
 | `ingots`             | Player (str) _Optional_                                                         | Member     | Returns ingot count for player                                                   |
