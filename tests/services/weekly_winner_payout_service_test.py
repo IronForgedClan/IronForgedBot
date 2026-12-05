@@ -47,6 +47,36 @@ class TestWeeklyWinnerPayoutService(unittest.IsolatedAsyncioTestCase):
             (102, 50_000, 500, "Weekly spin: rank 2"),
         )
 
+    @patch("ironforgedbot.services.weekly_winner_payout_service.CONFIG")
+    @patch("ironforgedbot.services.weekly_winner_payout_service.create_ingot_service")
+    async def test_pay_weekly_winners_uses_configured_awards(
+        self, mock_create_ingot_service, mock_config
+    ):
+        ingot_service = AsyncMock()
+        ingot_service.try_add_ingots.side_effect = [
+            IngotServiceResponse(True, "Ingots added", 7_600),
+            IngotServiceResponse(True, "Ingots added", 3_200),
+        ]
+        mock_create_ingot_service.return_value = ingot_service
+        mock_config.WEEKLY_WINNER_PAYOUTS = (7_500, 3_000)
+        service = WeeklyWinnerPayoutService(self.session)
+
+        results = await service.pay_weekly_winners(
+            competition_id=987,
+            competition_name="Weekly spin",
+            winners=[
+                WeeklyCompetitionWinner(1, "First", 101),
+                WeeklyCompetitionWinner(2, "Second", 102),
+            ],
+            admin_discord_id=500,
+        )
+
+        self.assertEqual([result.amount for result in results], [7_500, 3_000])
+        self.assertEqual(
+            [call.args[1] for call in ingot_service.try_add_ingots.await_args_list],
+            [7_500, 3_000],
+        )
+
     @patch("ironforgedbot.services.weekly_winner_payout_service.create_ingot_service")
     async def test_pay_weekly_winners_continues_after_individual_failure(
         self, mock_create_ingot_service
