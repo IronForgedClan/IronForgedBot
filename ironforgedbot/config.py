@@ -67,6 +67,26 @@ class Config(BaseConfig):
         self.WEEKLY_SPIN_LOCK_WINDOW_SECONDS: int = int(
             os.getenv("WEEKLY_SPIN_LOCK_WINDOW_SECONDS") or 60
         )
+        weekly_winner_payouts = os.getenv(
+            "WEEKLY_WINNER_PAYOUTS",
+            "100000,50000,25000,22000,17000,15000,13000,12000,11000,10000",
+        )
+        try:
+            self.WEEKLY_WINNER_PAYOUTS: tuple[int, ...] = tuple(
+                int(payout.strip()) for payout in weekly_winner_payouts.split(",")
+            )
+        except ValueError as e:
+            raise ValueError(
+                "Configuration key 'WEEKLY_WINNER_PAYOUTS' must be a comma-separated "
+                "list of positive integers"
+            ) from e
+        if not self.WEEKLY_WINNER_PAYOUTS or any(
+            payout <= 0 for payout in self.WEEKLY_WINNER_PAYOUTS
+        ):
+            raise ValueError(
+                "Configuration key 'WEEKLY_WINNER_PAYOUTS' must be a comma-separated "
+                "list of positive integers"
+            )
 
         # Limited Time Mode (LTM) tracker (optional)
         # Both must be set for LTM tracking to be enabled.
