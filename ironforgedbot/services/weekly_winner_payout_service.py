@@ -4,24 +4,12 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ironforgedbot.config import CONFIG
 from ironforgedcore.services.ingot_service import IngotServiceResponse
 from ironforgedcore.services.service_factory import create_ingot_service
 
 logger = logging.getLogger(__name__)
 _WEEKLY_WINNER_PAYOUT_LOCK = asyncio.Lock()
-
-WEEKLY_WINNER_PAYOUTS = (
-    100_000,
-    50_000,
-    25_000,
-    22_000,
-    17_000,
-    15_000,
-    13_000,
-    12_000,
-    11_000,
-    10_000,
-)
 
 
 @dataclass
@@ -55,7 +43,7 @@ class WeeklyWinnerPayoutService:
         results = []
         async with _WEEKLY_WINNER_PAYOUT_LOCK:
             for winner in winners:
-                amount = WEEKLY_WINNER_PAYOUTS[winner.place - 1]
+                amount = CONFIG.WEEKLY_WINNER_PAYOUTS[winner.place - 1]
                 if winner.discord_id is None:
                     result = IngotServiceResponse(
                         False,

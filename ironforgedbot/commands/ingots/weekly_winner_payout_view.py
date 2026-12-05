@@ -18,7 +18,6 @@ from ironforgedbot.services.service_factory import (
     create_weekly_winner_payout_service,
 )
 from ironforgedbot.services.weekly_winner_payout_service import (
-    WEEKLY_WINNER_PAYOUTS,
     WeeklyCompetitionWinner,
     WeeklyWinnerPayoutResult,
 )
@@ -33,8 +32,10 @@ def _resolve_weekly_winners(
 ) -> list[WeeklyCompetitionWinner]:
     if not winners:
         raise ValueError("Competition has no winners to pay")
-    if len(winners) > len(WEEKLY_WINNER_PAYOUTS):
-        raise ValueError(f"Cannot pay more than {len(WEEKLY_WINNER_PAYOUTS)} winners")
+    if len(winners) > len(CONFIG.WEEKLY_WINNER_PAYOUTS):
+        raise ValueError(
+            f"Cannot pay more than {len(CONFIG.WEEKLY_WINNER_PAYOUTS)} winners"
+        )
 
     resolved: list[WeeklyCompetitionWinner] = []
     seen_names = set()
@@ -167,7 +168,7 @@ class WeeklyWinnerReviewView(discord.ui.View):
     ):
         super().__init__(timeout=300)
         self.competition = competition
-        self.winners = winners[: len(WEEKLY_WINNER_PAYOUTS)]
+        self.winners = winners[: len(CONFIG.WEEKLY_WINNER_PAYOUTS)]
         self.owner_id = owner_id
         self.processing = False
         if self.winners:
@@ -184,7 +185,11 @@ class WeeklyWinnerReviewView(discord.ui.View):
         winners_table = (
             text_ascii_table(
                 [
-                    [str(rank), username, f"+{WEEKLY_WINNER_PAYOUTS[rank - 1]:,}"]
+                    [
+                        str(rank),
+                        username,
+                        f"+{CONFIG.WEEKLY_WINNER_PAYOUTS[rank - 1]:,}",
+                    ]
                     for rank, username in enumerate(self.winners, start=1)
                 ],
                 headers=["Rank", "Member", "Payout"],
