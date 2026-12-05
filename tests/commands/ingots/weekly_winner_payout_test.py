@@ -14,11 +14,11 @@ class TestWeeklyWinnerPayout(unittest.IsolatedAsyncioTestCase):
     @patch.dict("os.environ", VALID_CONFIG)
     def setUp(self):
         from ironforgedbot.commands.ingots.weekly_winner_payout_view import (
-            WEEKLY_WINNER_PAYOUTS,
             WeeklyWinnerEditModal,
             WeeklyWinnerReviewView,
             _resolve_weekly_winners,
         )
+        from ironforgedbot.config import CONFIG
         from ironforgedbot.commands.ingots.cmd_pay_weekly_winners import (
             ManualCompetitionIdModal,
             cmd_pay_weekly_winners,
@@ -27,7 +27,7 @@ class TestWeeklyWinnerPayout(unittest.IsolatedAsyncioTestCase):
             WeeklyCompetitionWinner,
         )
 
-        self.payouts = WEEKLY_WINNER_PAYOUTS
+        self.payouts = CONFIG.WEEKLY_WINNER_PAYOUTS
         self.winner_class = WeeklyCompetitionWinner
         self.edit_modal_class = WeeklyWinnerEditModal
         self.review_view_class = WeeklyWinnerReviewView
@@ -174,21 +174,25 @@ class TestWeeklyWinnerPayout(unittest.IsolatedAsyncioTestCase):
         competition = Mock()
         competition.id = 123
         competition.title = "Weekly spin"
-        view = self.review_view_class(
-            competition=competition,
-            winners=["First", "Second"],
-            owner_id=500,
-        )
+        with patch(
+            "ironforgedbot.commands.ingots.weekly_winner_payout_view.CONFIG.WEEKLY_WINNER_PAYOUTS",
+            (7_500, 3_000),
+        ):
+            view = self.review_view_class(
+                competition=competition,
+                winners=["First", "Second"],
+                owner_id=500,
+            )
 
-        embed = view.build_embed()
+            embed = view.build_embed()
 
         self.assertIn("Rank", embed.description)
         self.assertIn("Member", embed.description)
         self.assertIn("Payout", embed.description)
         self.assertIn("First", embed.description)
-        self.assertIn("100,000", embed.description)
+        self.assertIn("7,500", embed.description)
         self.assertIn("Second", embed.description)
-        self.assertIn("50,000", embed.description)
+        self.assertIn("3,000", embed.description)
 
     def test_empty_review_disables_payout(self):
         competition = Mock()

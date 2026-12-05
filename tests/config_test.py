@@ -37,6 +37,21 @@ class ConfigTest(unittest.TestCase):
     def test_uses_default_weekly_spin_settings(self, mock_dotenv):
         result = Config()
 
+        self.assertEqual(
+            result.WEEKLY_WINNER_PAYOUTS,
+            (
+                100_000,
+                50_000,
+                25_000,
+                22_000,
+                17_000,
+                15_000,
+                13_000,
+                12_000,
+                11_000,
+                10_000,
+            ),
+        )
         self.assertEqual(result.WEEKLY_SPIN_REROLL_COST, 2500)
         self.assertEqual(result.WEEKLY_SPIN_REROLL_WINDOW_SECONDS, 900)
         self.assertEqual(result.WEEKLY_SPIN_VIEW_TIMEOUT_SECONDS, 64800)
@@ -70,6 +85,27 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(result.WEEKLY_SPIN_REVEAL_DELAY_SECONDS, 5.25)
         self.assertEqual(result.WEEKLY_SPIN_LOCK_COST, 12000)
         self.assertEqual(result.WEEKLY_SPIN_LOCK_WINDOW_SECONDS, 90)
+
+    @patch.dict(
+        "os.environ",
+        {**VALID_CONFIG, "WEEKLY_WINNER_PAYOUTS": "7500, 3000, 1000"},
+        clear=True,
+    )
+    @patch("ironforgedcore.config.load_dotenv")
+    def test_loads_weekly_winner_payouts_from_environment(self, mock_dotenv):
+        result = Config()
+
+        self.assertEqual(result.WEEKLY_WINNER_PAYOUTS, (7500, 3000, 1000))
+
+    @patch.dict(
+        "os.environ",
+        {**VALID_CONFIG, "WEEKLY_WINNER_PAYOUTS": "7500,0"},
+        clear=True,
+    )
+    @patch("ironforgedcore.config.load_dotenv")
+    def test_rejects_nonpositive_weekly_winner_payouts(self, mock_dotenv):
+        with self.assertRaisesRegex(ValueError, "WEEKLY_WINNER_PAYOUTS"):
+            Config()
 
     @patch.dict(
         "os.environ",
